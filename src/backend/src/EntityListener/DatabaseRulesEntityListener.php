@@ -59,16 +59,30 @@ readonly class DatabaseRulesEntityListener
         $dbSchema = $this->parseDbSchema($databaseRule);
 
         foreach ($rules as $rule) {
-            if (!MethodEnum::from($rule['method'])) {
-                $this->throwValidationError(sprintf("Method %s doesn't exist", $rule['method']));
+            $method = $rule['method'] ?? '';
+
+            // The UI stores method-less rules only to keep a table status (ready / action required).
+            if ($method === '') {
+                if (!empty($rule['columns'])) {
+                    $this->throwValidationError(sprintf("Method is not specified for table '%s'", $rule['table']));
+                }
+                continue;
             }
 
-            foreach ($rule['columns'] as $column) {
+            if (MethodEnum::tryFrom($method) === null) {
+                $this->throwValidationError(sprintf("Method %s doesn't exist", $method));
+            }
+
+            if ($method === MethodEnum::SYNTHETIC_DATA->value) {
+                $this->validateSyntheticDataRule($rule);
+            }
+
+            foreach ($rule['columns'] ?? [] as $column) {
                 if (empty($column['method'])) {
                     $this->throwValidationError("Method is not specified for column");
                 }
 
-                if (!MethodEnum::from($column['method'])) {
+                if (MethodEnum::tryFrom($column['method']) === null) {
                     $this->throwValidationError(sprintf("Method %s doesn't exist", $column['method']));
                 }
 
@@ -90,6 +104,25 @@ readonly class DatabaseRulesEntityListener
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private function validateSyntheticDataRule(array $rule): void
+    {
+        $rowCount = $rule['rowCount'] ?? null;
+        if (!is_int($rowCount) || $rowCount < 1) {
+            $this->throwValidationError(
+                sprintf("Row count for table '%s' must be a positive integer.", $rule['table'])
+            );
+        }
+
+        foreach ($rule['columns'] ?? [] as $column) {
+            $value = $column['value'] ?? null;
+            if ($value === null || $value === '') {
+                $this->throwValidationError(
+                    sprintf("Value is not specified for column '%s' in table '%s'.", $column['name'], $rule['table'])
+                );
             }
         }
     }

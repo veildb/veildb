@@ -103,7 +103,8 @@ export function TableConfiguration(props) {
               className="input-0 w-full max-w-[200px]"
               label="Row count"
               type="number"
-              helperText="Number of rows to generate"
+              error={!(ruleForTable.rowCount >= 1)}
+              helperText={ruleForTable.rowCount >= 1 ? 'Number of rows to generate' : 'Enter a number of rows, 1 or more'}
               value={ruleForTable.rowCount ?? ''}
               onChange={(e) => {
                 const val = e.target.value;

@@ -45,6 +45,7 @@ function SyntheticDataRow({
             onUpdate={handleUpdate}
             rowMethod={rowMethod}
             setRowMethod={setRowMethod}
+            tableSchema={tableSchema}
           />
           {rowMethod === 'fake' && (
             <ColumnFakeConfiguration
@@ -112,11 +113,17 @@ export function SyntheticDataColumns({ tableSchema, selectedTable }) {
   const getColumnRule = (columnName) => ruleForTable.columns?.find((c) => c.name === columnName);
 
   const handleUpdate = (columnName, columnMeta, field, value, currentMethod) => {
+    const index = `${selectedTable}_synth_${columnName}`;
+    if (field === 'method' && value === '') {
+      dispatch({ type: 'deleteColumn', index, table: selectedTable });
+      return;
+    }
+
     const existingRule = getColumnRule(columnName);
     const nullable = !!columnMeta?.nullable;
     dispatch({
       type: 'updateColumn',
-      index: `${selectedTable}_synth_${columnName}`,
+      index,
       columnName,
       method: field === 'method' ? value : (existingRule?.method ?? currentMethod ?? ''),
       value: {
