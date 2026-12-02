@@ -17,6 +17,10 @@ const methods = [
     label: 'Anonymize/Mask Data',
     value: 'custom',
   },
+  {
+    label: 'Synthetic Data',
+    value: 'synthetic_data',
+  },
 ];
 
 export function RuleMethod(props) {

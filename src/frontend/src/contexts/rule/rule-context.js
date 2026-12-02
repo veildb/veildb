@@ -62,7 +62,7 @@ function rulesReducer(rules, action) {
         return rules.map((rule) => {
           if (rule.table === action.table) {
             return {
-              columns: action.method !== 'truncate' ? [{
+              columns: action.method === 'custom' ? [{
                 index: `${rule.table}_row_0`,
               }] : [],
               table: action.table,
@@ -113,6 +113,9 @@ function rulesReducer(rules, action) {
       }
 
       return updateSingleRule('columns', columns);
+    }
+    case 'setRowCount': {
+      return updateSingleRule('rowCount', action.rowCount);
     }
     case 'deleteColumn': {
       return rules.map((rule) => {

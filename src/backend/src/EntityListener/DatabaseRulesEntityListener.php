@@ -28,6 +28,7 @@ readonly class DatabaseRulesEntityListener
     public function prePersist(DatabaseRule $databaseRule, LifecycleEventArgs $event): void
     {
         $this->validateRule($databaseRule);
+        $this->assignSyntheticDataOrder($databaseRule);
 
         if ($databaseRule->getDb()->getDatabaseRule() && $databaseRule->getDb()->getDatabaseRule()->getId()) {
             throw new OperationDeniedException("The Database could have only one assigned Rule.");
@@ -38,6 +39,7 @@ readonly class DatabaseRulesEntityListener
     public function preUpdate(DatabaseRule $databaseRule, LifecycleEventArgs $event): void
     {
         $this->validateRule($databaseRule);
+        $this->assignSyntheticDataOrder($databaseRule);
         $databaseRule->generateUuid($this->uuidFactory);
     }
 
@@ -90,6 +92,105 @@ readonly class DatabaseRulesEntityListener
                 }
             }
         }
+    }
+
+    /**
+     * Compute and assign topological order to synthetic_data table rules based on FK dependencies.
+     * Tables with no FK dependencies among the synthetic_data set get order=0; each dependent
+     * layer increments by one.
+     */
+    private function assignSyntheticDataOrder(DatabaseRule $databaseRule): void
+    {
+        $rules = $databaseRule->getRule();
+        if (empty($rules)) {
+            return;
+        }
+
+        $dbSchema = $this->parseDbSchema($databaseRule);
+
+        // Collect only synthetic_data table names
+        $syntheticTables = [];
+        foreach ($rules as $rule) {
+            if (($rule['method'] ?? '') === MethodEnum::SYNTHETIC_DATA->value) {
+                $syntheticTables[] = $rule['table'];
+            }
+        }
+
+        if (empty($syntheticTables)) {
+            return;
+        }
+
+        $orders = $this->computeTopologicalOrder($syntheticTables, $dbSchema ?? []);
+
+        // Write computed order back into each synthetic_data rule entry
+        $updated = array_map(function (array $rule) use ($orders) {
+            if (($rule['method'] ?? '') === MethodEnum::SYNTHETIC_DATA->value) {
+                $rule['order'] = $orders[$rule['table']] ?? 0;
+            }
+            return $rule;
+        }, $rules);
+
+        $databaseRule->setRule($updated);
+    }
+
+    /**
+     * Kahn's algorithm: assigns a generation level to each table.
+     * Tables with no dependencies among $tables get level 0; each dependent layer increments.
+     *
+     * @param string[] $tables
+     * @param array<string, array<string, mixed>> $dbSchema
+     * @return array<string, int>  table => order
+     */
+    private function computeTopologicalOrder(array $tables, array $dbSchema): array
+    {
+        $tableSet = array_flip($tables);
+
+        // adjacency: parent -> [dependents]
+        $graph = array_fill_keys($tables, []);
+        // in-degree: how many synthetic parents each table depends on
+        $inDegree = array_fill_keys($tables, 0);
+
+        foreach ($tables as $table) {
+            $columns = $dbSchema[$table] ?? [];
+            $seenParents = [];
+            foreach ($columns as $colMeta) {
+                $parent = $colMeta['foreign_key']['foreign_table'] ?? null;
+                if ($parent !== null && isset($tableSet[$parent]) && $parent !== $table && !in_array($parent, $seenParents, true)) {
+                    $graph[$parent][] = $table;
+                    $inDegree[$table]++;
+                    $seenParents[] = $parent;
+                }
+            }
+        }
+
+        // Start BFS with all tables that have no synthetic dependencies
+        $queue = array_keys(array_filter($inDegree, fn(int $d) => $d === 0));
+        $orders = [];
+        $level = 0;
+
+        while (!empty($queue)) {
+            $nextQueue = [];
+            foreach ($queue as $node) {
+                $orders[$node] = $level;
+                foreach ($graph[$node] as $dependent) {
+                    $inDegree[$dependent]--;
+                    if ($inDegree[$dependent] === 0) {
+                        $nextQueue[] = $dependent;
+                    }
+                }
+            }
+            $queue = $nextQueue;
+            $level++;
+        }
+
+        // Assign remaining order to any tables in a circular dependency
+        foreach ($tables as $table) {
+            if (!isset($orders[$table])) {
+                $orders[$table] = $level++;
+            }
+        }
+
+        return $orders;
     }
 
     /**

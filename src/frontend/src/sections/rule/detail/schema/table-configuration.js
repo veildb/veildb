@@ -1,11 +1,12 @@
 import React from 'react';
 import PropTypes from 'prop-types';
-import { Button, Typography, Alert } from '@mui/material';
+import { Button, Typography, Alert, TextField } from '@mui/material';
 import { RuleConditions } from 'src/components/rule/conditions';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import { useRules, useRulesDispatch } from 'src/contexts/rule/rule-context';
 import { RuleMethod } from './method';
 import { UpdateColumn } from './update-column';
+import { SyntheticDataColumns } from './synthetic-data-columns';
 
 function getTablesReferencingTable(fullSchema, tableName) {
   if (!fullSchema) return [];
@@ -89,6 +90,34 @@ export function TableConfiguration(props) {
       {(method === 'custom') && (
         <UpdateColumn
           method={method}
+          key={selectedTable}
+          tableSchema={tableSchema}
+          selectedTable={selectedTable}
+        />
+      )}
+
+      {method === 'synthetic_data' && (
+        <div className="card mb-8">
+          <div className="card-content">
+            <TextField
+              className="input-0 w-full max-w-[200px]"
+              label="Row count"
+              type="number"
+              helperText="Number of rows to generate"
+              value={ruleForTable.rowCount ?? ''}
+              onChange={(e) => {
+                const val = e.target.value;
+                dispatch({ type: 'setRowCount', rowCount: val ? parseInt(val, 10) : null, table: selectedTable });
+              }}
+              variant="standard"
+              inputProps={{ min: 1 }}
+            />
+          </div>
+        </div>
+      )}
+
+      {method === 'synthetic_data' && (
+        <SyntheticDataColumns
           key={selectedTable}
           tableSchema={tableSchema}
           selectedTable={selectedTable}

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Button, Typography } from '@mui/material';
+import { Button, Chip, Typography } from '@mui/material';
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import { RuleConditions } from 'src/components/rule/conditions';
 import { ColumnConfiguration } from './column/column-configuration';
@@ -34,20 +34,43 @@ function Row(props) {
 
   const [rowMethod, setRowMethod] = useState(row.method ?? '');
 
+  const columnMeta = row.name ? tableSchema[row.name] : null;
+  const isRequired = !columnMeta?.nullable;
+  const columnType = columnMeta?.type
+    ? (columnMeta.type.startsWith('_') ? `${columnMeta.type.slice(1)}[] (array)` : columnMeta.type)
+    : null;
+
   return useMemo(() => (
     <div
       key={`${row.index}_value`}
       className="card !p-0"
     >
       <div className="flex gap-3 justify-between items-center bg-dbm-color-primary-light px-4 py-2 rounded-t-lg">
-        <Typography className="!text-dbm-color-white" variant="h5">Rule</Typography>
-
-        <Button
-          onClick={() => deleteRow(row)}
-          className="!p-0 !min-w-max"
-        >
-          <DeleteOutlinedIcon className="text-dbm-color-white" sx={{ fontSize: 25 }} />
-        </Button>
+        <div className="flex items-center gap-2">
+          <Typography className="!text-dbm-color-white" variant="h5">
+            {row.name || 'Rule'}
+          </Typography>
+          {columnMeta && (
+            isRequired ? (
+              <Chip label="Required" size="small" sx={{ bgcolor: '#E64444', color: '#fff', height: 20, fontSize: 11 }} />
+            ) : (
+              <Chip label="Nullable" size="small" sx={{ bgcolor: '#E1A852', color: '#fff', height: 20, fontSize: 11 }} />
+            )
+          )}
+        </div>
+        <div className="flex items-center gap-3">
+          {columnType && (
+            <Typography className="!text-dbm-color-white opacity-70" variant="caption">
+              {columnType}
+            </Typography>
+          )}
+          <Button
+            onClick={() => deleteRow(row)}
+            className="!p-0 !min-w-max"
+          >
+            <DeleteOutlinedIcon className="text-dbm-color-white" sx={{ fontSize: 25 }} />
+          </Button>
+        </div>
       </div>
 
       <div className="p-4">
