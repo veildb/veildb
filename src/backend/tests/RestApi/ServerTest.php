@@ -4,6 +4,7 @@ namespace App\Tests\RestApi;
 
 use App\DataFixtures\UserFixture;
 use App\Entity\Workspace\Workspace;
+use App\Entity\Server;
 use App\Tests\AbstractAppTestCase;
 
 class ServerTest extends AbstractAppTestCase
@@ -16,7 +17,7 @@ class ServerTest extends AbstractAppTestCase
 
         $token = $this->getToken($userFixture1['email'], $userFixture1['password']);
 
-        $servers = $this->getClient()->request(
+        $servers = $this->apiClient()->request(
             'GET',
             '/api/servers',
             [
@@ -29,14 +30,16 @@ class ServerTest extends AbstractAppTestCase
 
         // Verify user1 get only his workspace entities
         foreach ($servers as $server) {
-            $serverWorkspace = $this->getResourceByIri($server['workspace']);
-            $this->assertEquals($serverWorkspace->getName(), $userFixture1['workspace']);
+            $this->assertSame(
+                $userFixture1['workspace'],
+                $this->getWorkspaceNameOf(Server::class, 'uuid', $server['uuid'])
+            );
         }
 
         // Verify user2 doesn't have access to server of user1
         $wrongUuid = $servers[0]['uuid'];
         $token2 = $this->getToken($userFixture2['email'], $userFixture2['password']);
-        $this->getClient()->request(
+        $this->apiClient()->request(
             'GET',
             sprintf("/api/servers/%s", $wrongUuid),
             [
@@ -52,7 +55,7 @@ class ServerTest extends AbstractAppTestCase
         // Verify server creates successfully
         $userFixture1 = UserFixture::$users[0];
         $token = $this->getToken($userFixture1['email'], $userFixture1['password']);
-        $user = $this->getClient()->request(
+        $user = $this->apiClient()->request(
             'GET',
             '/api/users',
             [
@@ -64,7 +67,7 @@ class ServerTest extends AbstractAppTestCase
         )->toArray()[0];
 
         $workspaceIri = $this->findIriBy(Workspace::class, ['code' => $user['workspaces'][0]['code']]);
-        $this->getClient()->request(
+        $created = $this->apiClient()->request(
             'POST',
             '/api/servers',
             [
@@ -77,10 +80,10 @@ class ServerTest extends AbstractAppTestCase
             ]
         )->toArray();
 
-        $this->assertJsonContains([
-            'name' => "Test",
-            'workspace' => $workspaceIri,
-            'status' => 'enabled'
-        ]);
+        $this->assertJsonContains(['name' => 'Test', 'status' => 'enabled']);
+        $this->assertSame(
+            $userFixture1['workspace'],
+            $this->getWorkspaceNameOf(Server::class, 'uuid', $created['uuid'])
+        );
     }
 }

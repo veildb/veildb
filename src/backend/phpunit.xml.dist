@@ -13,6 +13,9 @@
         <ini name="error_reporting" value="-1" />
         <server name="APP_ENV" value="test" force="true" />
         <server name="SHELL_VERBOSITY" value="-1" />
+        <server name="KERNEL_CLASS" value="App\Kernel" />
+        <!-- Vendor deprecations flood the output; print only the summary count. -->
+        <server name="SYMFONY_DEPRECATIONS_HELPER" value="max[total]=999999&amp;verbose=0" />
         <server name="SYMFONY_PHPUNIT_REMOVE" value="" />
         <server name="SYMFONY_PHPUNIT_VERSION" value="9.5" />
 
@@ -23,8 +26,12 @@
     </php>
 
     <testsuites>
-        <testsuite name="Project Test Suite">
-            <directory>tests</directory>
+        <testsuite name="unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
+        <!-- Needs the <db>_test database migrated and loaded with fixtures. -->
+        <testsuite name="api">
+            <directory>tests/RestApi</directory>
         </testsuite>
     </testsuites>
 
