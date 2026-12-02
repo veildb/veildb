@@ -65,7 +65,6 @@ source ~/.bashrc`
     }
   ];
 
-
   const tabPanelTemplate = (tab) => (
     <TabPanel
       key={tab.value}

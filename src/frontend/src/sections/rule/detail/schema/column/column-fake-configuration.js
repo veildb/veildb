@@ -8,6 +8,7 @@ import {
 } from '@mui/material';
 import { useConfig } from 'src/contexts/config-context';
 import { ColumnFakeRowProcessor } from './column-fake-row-processor';
+import { getFakersForColumnType } from './column-type';
 
 export function ColumnFakeConfiguration(props) {
   const {
@@ -18,23 +19,7 @@ export function ColumnFakeConfiguration(props) {
 
   const { ruleFakers: patterns } = useConfig();
 
-  // Normalize SQL array notation (text[]) to PostgreSQL internal notation (_text)
-  const normalizeType = (type) => {
-    if (type && type.endsWith('[]')) return `_${type.slice(0, -2)}`;
-    return type;
-  };
-
-  const getPatterns = () => {
-    if (row.name) {
-      const type = normalizeType(tableSchema[row.name]?.type);
-      if (!type) {
-        return patterns;
-      }
-
-      return patterns.filter((pattern) => pattern.field_types.includes(type));
-    }
-    return patterns;
-  };
+  const getPatterns = () => (row.name ? getFakersForColumnType(patterns, tableSchema[row.name]?.type) : patterns);
 
   return (
     <div className="w-full max-w-[33%]">

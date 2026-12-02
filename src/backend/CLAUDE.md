@@ -1,155 +1,60 @@
 # Backend CLAUDE.md
 
-Symfony 6.2 (PHP 8.2+) backend with REST + GraphQL API via API Platform and `webonyx/graphql-php`.
+Symfony 6.4 / PHP 8.2 app exposing REST + GraphQL through API Platform 3.1. Doctrine ORM on MySQL 8. Code lives in `src/` under the `App\` namespace.
 
 ## Commands
 
-All commands run inside the `php` Docker container from the repo root:
+There is no PHP on the host. Run everything in the `php` container from the repo root (`-T` keeps the output clean for non-interactive use):
 
 ```bash
-# Install/update dependencies
-docker compose exec php composer install
-
-# Run database migrations
-docker compose exec php php bin/console doctrine:migrations:migrate
-
-# Generate a new migration (diff against current schema)
-docker compose exec php php bin/console doctrine:migrations:diff
-
-# Regenerate JWT keys
-docker compose exec php php bin/console lexik:jwt:generate-keypair
-
-# Clear cache
-docker compose exec php php bin/console cache:clear
-
-# Run all tests
-docker compose exec php php bin/phpunit
-
-# Run a single test file
-docker compose exec php php bin/phpunit tests/RestApi/DatabaseTest.php
+docker compose exec -T php composer install
+docker compose exec -T php composer test:unit                 # fast, no DB
+docker compose exec -T php composer test:db                   # create + migrate + seed <DB_DATABASE>_test
+docker compose exec -T php composer test:api                  # HTTP tests against the test DB
+docker compose exec -T php php bin/phpunit --filter RuleGenerator   # single test/class
+docker compose exec -T php php bin/console doctrine:migrations:diff # never hand-write migrations
+docker compose exec -T php php bin/console doctrine:migrations:migrate -n
+docker compose exec -T php php bin/console cache:clear
 ```
 
-## Directory Structure (`src/`)
+## Where things live
 
-```
-src/
-├── Api/                    # API Platform extensions and serializers
-│   ├── Filter/             # Custom query filters (UuidFilter)
-│   ├── Serializer/         # Custom normalizers (DatabaseRule, Webhook, UserInvitation)
-│   ├── Database/           # Database-specific extensions (dump, rule template)
-│   └── Workspace/          # Workspace-scoped collection filters
-├── ApiResource/            # API Platform resource classes (Configuration, SendContactEmail)
-├── Authentication/         # Custom authenticator manager override
-├── Command/                # Symfony console commands
-│   ├── Database/           # HealthyCheck, ScheduleDump
-│   ├── Server/             # ServerHealthyCheck
-│   └── Workspace/          # UpdateInvitationStatus
-├── Controller/
-│   ├── Admin/              # EasyAdmin CRUD controllers (Dashboard, Database, Workspace, Server, Webhook)
-│   ├── Api/Database/       # REST controllers for dump operations
-│   ├── Security/           # JWT auth token and profile controllers
-│   ├── Server/             # Download link and token validation
-│   └── Webhook/            # Webhook execution
-├── Entity/
-│   ├── Database/           # Database, DatabaseDump, DatabaseRule, DatabaseRuleTemplate, DatabaseDumpDeleteRules, etc.
-│   ├── Workspace/          # User, Workspace, Group, UserInvitation, Notification, UserRestore
-│   └── Admin/              # Admin\User
-├── EntityListener/         # Doctrine entity lifecycle hooks (pre/post persist, update, remove)
-├── Enums/                  # PHP 8.1+ backed enums (Database status, engine, platform, rule method/operator/faker, etc.)
-├── EventListener/          # JWT event listeners (JWTCreated, JWTAuthenticated, JWTSuccess, AccessDenied)
-├── Repository/             # Doctrine repositories per entity
-├── Resolver/               # GraphQL resolvers (one per query/mutation)
-│   ├── Rule/               # TemplateResolver
-│   ├── Workspace/          # CurrentWorkspace, UpdateWorkspace, LeaveWorkspace, Invitation, Notification, User, Group, RestorePassword
-│   └── ...                 # ConfigurationResolver, SendContactEmailResolver
-├── Security/
-│   ├── Http/               # TokenAuthenticator (JWT + server token dual auth)
-│   ├── Validators/         # Permission validators (factory pattern)
-│   └── Voter/              # Symfony voters (GeneralVoter, WorkspaceVoter, WebhookVoter)
-└── Service/                # Business logic
-    ├── Database/           # ProcessDamaged, ScheduleDump, GenerateSuggestedRule, RuleGenerator
-    ├── Server/             # ProcessOffline
-    ├── Webhook/            # Execute
-    └── Workspace/          # GetSelectedWorkspace, SendInvitationEmail, AcceptInvitation, WorkspaceProcessor, Notification
-```
+- `Entity/`: Doctrine entities. API Platform resources are declared with attributes on the entity, along with serializer `#[Groups]`.
+- `Resolver/`: GraphQL query/mutation resolvers, one class per operation. They are autowired.
+- `Api/`: API Platform extensions. `FilterByWorkspaceExtension` and `FilterWorkspaceExtension` scope collections to the current workspace. `Serializer/DatabaseRuleSerializer` builds the agent payload.
+- `Security/`: `Http/TokenAuthenticator` (user JWT vs. agent server token), `TokenProcessor` (server-token sign/verify), `ValidatePermissions` (group permission rules), `Voter/`.
+- `Service/Database/`: `Rule/FakerOptions*` (per-faker option sanitising), `RuleGenerator/` (suggests rules from a DB schema, configured by `config/rules/*`), `ScheduleDump`.
+- `Controller/Api`, `Controller/Server`, `Controller/Security`: plain endpoints the agent calls (`/api/token_check`, dumps for deletion, download links).
+- `Command/`: cron-driven console commands (`ScheduleDump`, `HealthyCheck`, `ServerHealthyCheck`, `UpdateInvitationStatus`) plus `CreateUser` for admin users.
+- `Enums/`: rule methods/operators/fakers, column types per engine, statuses, permissions.
+- `Controller/Admin/`: EasyAdmin at `/$ADMIN_PATH`. Admin users (`Entity/Admin/User`) are separate from workspace users (`Entity/Workspace/User`).
 
-## Key Patterns
+## Domain rules worth knowing
 
-### GraphQL Resolvers
-
-Each resolver handles one query or mutation. They implement `QueryItemResolverInterface` or `MutationResolverInterface` from API Platform. Resolvers are autowired — no manual service registration needed.
-
-```php
-class MyResolver implements MutationResolverInterface
-{
-    public function __invoke(?object $item, array $context): object
-    {
-        // $context['args']['input'] contains mutation arguments
-    }
-}
-```
-
-### Entities
-
-All entities implement `EntityWithUuidInterface` (string UUID as primary key) and most workspace-scoped entities implement `EntityWithWorkspaceInterface`. UUIDs are generated automatically via Doctrine lifecycle.
-
-### Multi-Tenant Workspace Scoping
-
-`FilterByWorkspaceExtension` and `FilterWorkspaceExtension` automatically filter API Platform collections to the current user's workspace. This applies to: Database, DatabaseDump, Server, Notification, DatabaseRuleTemplate, Webhook, DatabaseRule.
-
-### Authentication
-
-Two authentication paths share the same JWT infrastructure:
-1. **User JWT** — standard login via `POST /api/login_check`
-2. **Server token** — `AccessBackupToken` entity used for server-to-server backup operations
-
-`TokenAuthenticator` handles both. `JWTCreatedListener` and `JWTAuthenticatedListener` inject workspace data into the JWT payload.
-
-### Admin Panel
-
-EasyAdmin 4 bundle at `/admin` (configurable via `ADMIN_PATH` env). CRUD controllers in `Controller/Admin/`. Admin users are separate from workspace users (`Entity/Admin/User` vs `Entity/Workspace/User`).
-
-### Scheduled Jobs
-
-Cron bundle (`cron/cron-bundle`) drives scheduled database dumps. `Command/Database/ScheduleDump` and `Command/Database/HealthyCheck` run on schedule. Cron expressions are stored on `DatabaseRule` entities.
-
-### Rule Generator
-
-`Service/Database/RuleGenerator/RuleGenerator` generates rule suggestions based on database column analysis. Patterns configured in `config/rules/generator_patterns.yaml` and `config/rules/generator_service_words.json`.
-
-### Email
-
-`Service/Mailer` wraps Symfony Mailer. Emails use Twig templates with CSS inliner. Configured via `MAILER_DSN` (supports AWS SES via `symfony/amazon-mailer`). Preview route available via `PreviewEmailController`.
-
-## Environment Variables
-
-Key variables in `src/backend/.env` (copy from `.env-sample`):
-
-```
-DATABASE_URL=mysql://...
-JWT_SECRET_KEY=%kernel.project_dir%/config/jwt/private.pem
-JWT_PUBLIC_KEY=%kernel.project_dir%/config/jwt/public.pem
-JWT_PASSPHRASE=...
-CORS_ALLOW_ORIGIN='^https?://(localhost|127\.0\.0\.1)(:[0-9]+)?$'
-APP_URL=http://localhost
-APP_DEFAULT_EMAIL=noreply@example.com
-ADMIN_PATH=admin
-```
+- Permissions: a user's groups in the *selected* workspace decide access. `OWNER` can do everything, `ADMIN` / `EDIT_ALL` / `READ_ALL` are workspace-wide, and `EDIT` / `READ` are limited to the group's databases. A server-token "user" has `apiWorkspaceCode` set and is limited to that workspace.
+- Agent payload: `DatabaseRuleSerializer` keys rules by table and columns by name, drops columns for `truncate`, lets a column-level `method` override the table's, and turns conditions into a SQL `where` string through `OperatorEnum::getSqlCondition()`. The agent executes that string, so treat changes there as security-sensitive.
+- Adding a faker or column type: follow the `db-rules` skill (`.claude/skills/db-rules/SKILL.md`). `FakersEnumTest` fails if a new case is missing a label or field types.
 
 ## Testing
 
-Tests in `tests/RestApi/` extend `AbstractAppTestCase` which boots the Symfony kernel with a test database. Fixtures available via `DataFixtures/` (AppFixtures, UserFixture).
+Suites are defined in `phpunit.xml.dist`:
+- `unit` (`tests/Unit/`): plain `PHPUnit\Framework\TestCase`, no kernel, no DB. Prefer this.
+- `api` (`tests/RestApi/`): extends `App\Tests\AbstractAppTestCase` (API Platform `ApiTestCase`) and runs against `<DB_DATABASE>_test`, seeded by `src/DataFixtures`: users `test1@example.com` / `test2@example.com`, password `12345`, workspaces `Company1` / `Company2`.
 
-```bash
-# Run with coverage (requires Xdebug)
-docker compose exec php php bin/phpunit --coverage-text
-```
+Gotchas:
+- Use `$this->apiClient()`, not `getClient()`. The parent class has a static `getClient()`, and redefining it is a fatal error.
+- Read responses don't include the `workspace` IRI. Check ownership with `getWorkspaceNameOf()`, which queries the DB.
+- API tests insert rows and never roll back. If counts drift, run `composer test:db` again.
+- PHPUnit 9 can't double `readonly` classes (e.g. `App\Service\Logger`). Build the real object around stubbed dependencies.
+- Entity IDs are DB-generated and have no setter. Unit tests that compare IDs set them with reflection.
+- Vendor deprecations are collapsed to a summary via `SYMFONY_DEPRECATIONS_HELPER`, so ignore the "Remaining … deprecation notices" lines.
 
-## Migrations
+## Known pitfalls in the code
 
-71+ migration files in `migrations/`. Always generate via diff — never write manually:
+- lcobucci/jwt `Validator::validate()` returns a bool. Use `assert()` when the failure has to throw.
+- When server-token authentication fails, `TokenAuthenticator` throws a plain `\Exception`, so the response is a 500, not a 401.
+- `config/services.yaml` wires some services by hand (`TokenProcessor`, `RuleGenerator` file paths, `FilterByWorkspaceExtension` entity lists). Check it when a new entity needs workspace scoping.
 
-```bash
-docker compose exec php php bin/console doctrine:migrations:diff
-docker compose exec php php bin/console doctrine:migrations:migrate
-```
+## Environment
+
+`src/backend/.env` is not committed. Copy it from `env-sample`. Key vars: `DATABASE_URL`, `JWT_SECRET_KEY` / `JWT_PUBLIC_KEY` / `JWT_PASSPHRASE` (keys live in `config/jwt/`, gitignored, generated with `lexik:jwt:generate-keypair`), `CORS_ALLOW_ORIGIN`, `APP_URL`, `APP_DEFAULT_EMAIL`, `ADMIN_PATH`, `MAILER_DSN`.

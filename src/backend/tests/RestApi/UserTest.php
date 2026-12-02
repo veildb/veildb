@@ -13,7 +13,7 @@ class UserTest extends AbstractAppTestCase
         $userFixture = UserFixture::$users[0];
         $token = $this->getToken($userFixture['email'], $userFixture['password']);
 
-        $users = $this->getClient()->request(
+        $users = $this->apiClient()->request(
             'GET',
             '/api/users',
             [
@@ -37,7 +37,7 @@ class UserTest extends AbstractAppTestCase
 
         $token = $this->getToken($userFixture1['email'], $userFixture1['password']);
 
-        $users = $this->getClient()->request(
+        $users = $this->apiClient()->request(
             'GET',
             '/api/users',
             [

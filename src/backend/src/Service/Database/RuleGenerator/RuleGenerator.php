@@ -128,7 +128,7 @@ class RuleGenerator
         }
 
         if (isset($pattern['column_pattern'])) {
-            if ((int)preg_match_all($pattern['column_pattern'], $table) < $pattern['column_pattern_precision']) {
+            if ((int)preg_match_all($pattern['column_pattern'], $column) < $pattern['column_pattern_precision']) {
                 return false;
             }
         }

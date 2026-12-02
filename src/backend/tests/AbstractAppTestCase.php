@@ -3,7 +3,8 @@
 namespace App\Tests;
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use ApiPlatform\Symfony\Bundle\Test\Client;
-use ApiPlatform\Api\IriConverterInterface;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Uid\Uuid;
 
 abstract class AbstractAppTestCase extends ApiTestCase
 {
@@ -13,7 +14,7 @@ abstract class AbstractAppTestCase extends ApiTestCase
     public function getToken(string $email, string $password): string
     {
         if (empty($this->tokens[$email])) {
-            $client = $this->getClient();
+            $client = $this->apiClient();
 
             // Authenticate and obtain a JWT token
             $client->request('POST', '/api/login_check', [
@@ -40,7 +41,7 @@ abstract class AbstractAppTestCase extends ApiTestCase
         ];
     }
 
-    protected function getClient(): Client
+    protected function apiClient(): Client
     {
         if ($this->client === null) {
             $this->client = static::createClient([], ['base_uri' => 'http://nginx/']);
@@ -48,8 +49,16 @@ abstract class AbstractAppTestCase extends ApiTestCase
         return $this->client;
     }
 
-    protected function getResourceByIri(string $iri): object
+
+    /**
+     * The API no longer exposes `workspace` on read, so ownership is checked in the DB.
+     */
+    protected function getWorkspaceNameOf(string $entityClass, string $uuidField, string $uuid): ?string
     {
-        return static::getContainer()->get(IriConverterInterface::class)->getResourceFromIri($iri);
+        $entity = static::getContainer()->get(EntityManagerInterface::class)
+            ->getRepository($entityClass)
+            ->findOneBy([$uuidField => Uuid::fromString($uuid)]);
+
+        return $entity?->getWorkspace()?->getName();
     }
 }

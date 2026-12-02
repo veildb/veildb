@@ -15,6 +15,7 @@ import constants from 'src/sections/rule/step-navigator/constants';
 import { getUuidFromRelation } from 'src/utils/uuid';
 import { ActionButtons } from './detail/action-buttons';
 import { AdditionalSetting } from './detail/additional';
+import { purifyRules } from './rule-payload';
 
 const GET_DATABASE = gql`
   query Database($id: ID!) {
@@ -66,19 +67,6 @@ export function RuleDetails(props) {
     setSelectedDb(dbuuid);
     loadDatabase({ variables: { id: dbuuid } });
   };
-
-  const purifyRules = (rules) => rules.map((rule) => {
-    const columns = rule.columns.map((column) => {
-      const conditions = column.conditions?.filter((rule) => rule.operator && rule.column && rule.value);
-
-      return { ...column, ...{ conditions } };
-    });
-
-    return {
-      ...rule,
-      ...{ columns }
-    };
-  });
 
   const handleSubmit = (rules, additions) => {
     const variables = {

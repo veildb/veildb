@@ -1,4 +1,8 @@
 {
+  "ignorePatterns": [
+    "src/components/cron/**",
+    "!src/components/cron/*.test.js"
+  ],
   "extends": [
     "next/core-web-vitals",
     "airbnb"
@@ -30,6 +34,15 @@
     "react/jsx-curly-brace-presence": "off",
     "prefer-spread": "off",
     "max-len": ["error", { "code": 150 }]
-  }
+  },
+  "overrides": [
+    {
+      "files": [
+        "**/*.test.js"
+      ],
+      "env": {
+        "jest": true
+      }
+    }
+  ]
 }
-

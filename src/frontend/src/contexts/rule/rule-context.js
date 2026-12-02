@@ -22,7 +22,7 @@ export function useRulesDispatch() {
   return useContext(RulesDispatchContext);
 }
 
-function rulesReducer(rules, action) {
+export function rulesReducer(rules, action) {
   const updateSingleRule = (field, value) => {
     // Try to find rule for this table. If there are no such rule need to create new one
     const rule = rules.find((rule) => rule.table === action.table);
