@@ -10,4 +10,5 @@ enum MethodEnum: string
     case UPDATE = 'update';
     case FAKE = 'fake';
     case CUSTOM = 'custom';
+    case SYNTHETIC_DATA = 'synthetic_data';
 }

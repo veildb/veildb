@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Api\Serializer;
 
+use App\Enums\Database\Rule\MethodEnum;
 use App\Enums\Database\Rule\OperatorEnum;
 use App\Service\Database\Rule\FakerOptionsFactory;
 use Symfony\Component\Serializer\Exception\ExceptionInterface;
@@ -53,10 +54,20 @@ class DatabaseRuleSerializer implements NormalizerInterface, NormalizerAwareInte
         $fakerOptionFactory = new FakerOptionsFactory();
         $transformedRules = [];
         foreach ($rules as $rule) {
+            // Method-less rules only carry a UI table status, there is nothing for the agent to run.
+            if (empty($rule['method'])) {
+                continue;
+            }
+
             $transformedRules[$rule['table']] = [
                 'columns' => [],
                 'method' => $rule['method']
             ];
+
+            if ($rule['method'] === MethodEnum::SYNTHETIC_DATA->value) {
+                $transformedRules[$rule['table']]['rowCount'] = $rule['rowCount'] ?? null;
+                $transformedRules[$rule['table']]['order'] = $rule['order'] ?? 0;
+            }
 
             if (isset($rule['conditions']) && count($rule['conditions'])) {
                 $transformedRules[$rule['table']]['where'] = $this->prepareCondition(
@@ -90,15 +101,20 @@ class DatabaseRuleSerializer implements NormalizerInterface, NormalizerAwareInte
     {
         $processedColumns = [];
         foreach ($columns as $column) {
-            $optionFactory = $fakerOptionFactory->create($column['value']);
+            $value = $column['value'] ?? null;
+            $optionFactory = $fakerOptionFactory->create((string)$value);
             $options = $optionFactory->process($column['options'] ?? []);
 
             $processedColumns[$column['name']] = [
                 'name' => $column['name'],
-                'value' => $column['value'],
+                'value' => $value,
                 'options' => $options,
                 'method' => $column['method'] ?? $method
             ];
+
+            if (isset($column['nullable'])) {
+                $processedColumns[$column['name']]['nullable'] = (bool)$column['nullable'];
+            }
 
             if (isset($column['conditions']) && count($column['conditions'])) {
                 $processedColumns[$column['name']]['where'] = $this->prepareCondition(
