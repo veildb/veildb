@@ -1,140 +1,51 @@
 # Frontend CLAUDE.md
 
-Next.js 13.5 (React 18) frontend with Apollo Client (GraphQL), MUI v5, and Tailwind CSS v3.
+Next.js 15.5 (pages router) + React 18, Apollo Client 3 over the backend's GraphQL endpoint, MUI 5 + Tailwind 3, Formik + Yup. The source is plain JavaScript. The one exception is the vendored cron editor in `src/components/cron/` (TypeScript).
 
 ## Commands
 
-Run from `src/frontend/` locally or via Docker:
+`node_modules` lives in a Docker volume, so run yarn inside the `frontend` container from the repo root:
 
 ```bash
-# Local (Node.js required)
-yarn install
-yarn dev          # dev server on port 80
-yarn build
-yarn lint
-yarn lint-fix
-
-# Inside Docker container
-docker compose exec frontend yarn lint
-docker compose exec frontend yarn lint-fix
-docker compose exec frontend yarn build
+docker compose exec -T frontend yarn test                     # Jest, all tests
+docker compose exec -T frontend yarn jest src/hooks           # one folder/file
+docker compose exec -T frontend yarn lint                     # must pass, husky runs it pre-commit
+docker compose exec -T frontend yarn lint-fix
+docker compose exec -T frontend yarn add <pkg>                # keeps yarn.lock consistent
 ```
 
-## Directory Structure (`src/`)
+## Structure
 
-```
-src/
-├── components/             # Reusable UI components
-│   ├── cron/               # Internalized cron expression editor (forked react-js-cron)
-│   ├── database/           # Database selector
-│   ├── grid/               # Data grid, import/export, grid table
-│   ├── rule/               # Condition and conditions components
-│   └── ...                 # breadcrumbs, delete-dialog, notifications, chart, severity-pill
-├── contexts/               # React Context providers
-│   ├── apollo-context.js   # Apollo Client setup and token management
-│   ├── auth-context.js     # Authentication state (login, logout, register)
-│   ├── config-context.js   # App configuration
-│   └── rule/               # Rule and rule-additions contexts
-├── elements/               # Low-level UI primitives
-│   ├── icons/              # SVG icon components
-│   ├── multiselect1/       # Custom multiselect
-│   └── switch1/            # Custom switch
-├── guards/                 # Route protection wrappers
-│   └── auth-guard.js       # Redirects unauthenticated users
-├── hocs/                   # Higher-order components (withAuthGuard)
-├── hooks/                  # Custom React hooks
-│   ├── use-auth.js         # Access auth context
-│   ├── use-workspace.js    # Current workspace state
-│   ├── use-permission.js   # Permission checks
-│   ├── use-url.js          # URL utilities
-│   ├── use-popover.js      # Popover open/close state
-│   ├── use-selection.js    # Table row selection
-│   └── use-step-navigator.js # Multi-step form navigation
-├── layouts/
-│   ├── auth/               # Auth pages layout (centered card)
-│   └── dashboard/          # Main app layout (side-nav, top-nav, account popover)
-├── pages/                  # Next.js file-based routing
-│   ├── auth/               # login, register, forgot-password, invitation, workspace, restore-password/[hash]
-│   ├── databases/          # index (list), [uuid] (detail)
-│   ├── rules/              # index (list), create, [uuid] (edit)
-│   ├── servers/            # index (list), create, [uuid] (detail)
-│   ├── manage/             # index, users, groups, webhooks
-│   └── account.js, contact.js, index.js (dashboard overview)
-├── queries/                # Apollo Client GraphQL definitions
-│   ├── auth/               # Login, register, password reset mutations
-│   ├── database/           # Database, dump, dump-delete-rules CRUD
-│   ├── workspace/          # Users, groups, invitations, notifications
-│   ├── rule/               # DatabaseRule CRUD and templates
-│   └── server/             # Server CRUD
-├── sections/               # Page-level feature modules (main UI logic)
-│   ├── account/            # Profile, password, danger zone (delete account, leave workspace)
-│   ├── auth/               # Login form, register form, workspace selector, invitation, change password
-│   ├── database/           # Database list search, database detail (general, dumps, groups, clean rules)
-│   ├── rule/               # Rule list, rule editor (conditions, schedule, faker options)
-│   ├── server/             # Server list, server detail
-│   └── manage/             # Users, groups, webhooks, invitations management
-├── theme/                  # MUI theme — custom palette (`dbm-color-*` tokens), typography, component overrides
-└── middleware.js            # Next.js middleware for route auth checks
-```
+- `pages/`: thin route files. Each one renders a component from `sections/`.
+- `sections/<feature>/`: the real UI and logic (rule editor, databases, servers, manage, account, auth).
+- `queries/`: `gql` documents, imported from the `src/queries` barrel. Some sections also define queries inline.
+- `contexts/`: `auth-context` (login, cookies, current user + groups), `apollo-context` (client setup; a 401 redirects to `/auth/login?continueUrl=…`, there is no token refresh), `rule/` (rule editor state reducer).
+- `hooks/use-permission.js`: resolves the user's strongest group permission and exposes `canSee('entity.action')` / `isAdmin()`.
+- `components/cron/`: vendored fork of `react-js-cron`. Use it; don't install the npm package.
+- `theme/`: MUI theme with custom `dbm-color-*` tokens.
 
-## Key Patterns
+## Rule editor (highest-risk area)
 
-### Apollo Client Setup
+The rule editor builds the JSON the backend turns into the agent's masking payload.
+- State lives in `contexts/rule/rule-context.js` (`rulesReducer`, exported for tests).
+- `sections/rule/rule-payload.js` (`purifyRules`) strips half-filled conditions before saving. The backend throws on an empty operator.
+- Per-faker option inputs live in `sections/rule/detail/schema/column/fake-processors/`. Dates are stored as `YYYY-MM-DD` and converted with `date-options.js`, which keeps them in local time. Never use `toISOString()` for these dates.
+- Which fakers a column type allows comes from `column-type.js` plus the backend `FakersEnum` field types.
+- To add a faker or option type end-to-end, follow the `db-rules` skill (`.claude/skills/db-rules`).
 
-Configured in `contexts/apollo-context.js`. Attaches JWT access token from cookie to every request. Implements token refresh on 401 using the refresh token cookie.
+## Testing
 
-All GraphQL operations are defined in `queries/` as exported `gql` tagged template literals. Import from the barrel `queries/index.js`.
+- Jest via `next/jest` (`jest.config.js`) with the `node` environment. Tests sit next to their module as `*.test.js`.
+- Put logic in pure exported helpers (as with `rule-payload.js`, `date-options.js`, `getEffectivePermission`) and test those. There is no jsdom or Testing Library yet. If a component test is really needed, add `jest-environment-jsdom` and a `@jest-environment jsdom` docblock in that file.
+- `TZ` is fixed to `Asia/Tokyo` in `jest.config.js` so that date bugs which leak through UTC fail. Setting `TZ` inside a test has no effect.
+- Write tests in `.js`, even for the TS cron module. `@types/jest` isn't installed, and `next build` would type-check `.ts` tests.
 
-```js
-import { GET_DATABASES, DELETE_DATABASE } from 'src/queries';
-```
+## Lint and style
 
-### Authentication Flow
+- ESLint uses airbnb + `next/core-web-vitals` + prettier. `src/components/cron/**` is ignored (vendored, different style), but its tests are still linted.
+- `next lint` is deprecated in Next 15. Moving to the ESLint CLI will be needed before Next 16.
+- `yarn add` in the container prints "husky - .git can't be found". This is harmless.
 
-`contexts/auth-context.js` manages auth state. Pages needing auth are wrapped with `guards/auth-guard.js` via `hocs/with-auth-guard.js`. Tokens stored as cookies via `react-cookie`.
+## Environment
 
-Workspace selection happens after login — `pages/auth/workspace.js` lets users pick or create a workspace before entering the dashboard.
-
-### Page Structure
-
-Each page in `pages/` is thin — it imports a section component that contains the actual UI logic.
-
-```js
-// pages/databases/[uuid].js
-import { DatabaseDetails } from 'src/sections/database/database-details';
-export default function Page() { return <DatabaseDetails />; }
-```
-
-### Forms
-
-Formik + Yup for form state and validation throughout. Form components live in `sections/`.
-
-### Data Grid
-
-`components/grid/data-grid.js` is the shared table component used across list pages. Supports pagination, selection, import/export.
-
-### Cron Editor
-
-`components/cron/` is an internalized fork of `react-js-cron`. Use `<Cron value={...} setValue={...} />` — do not install the npm package.
-
-### Permissions
-
-`hooks/use-permission.js` checks user group permissions for workspace operations. Wrap permission-gated UI with this hook.
-
-## Environment Variables
-
-In `src/frontend/.env.local` (copy from `env-sample`):
-
-```
-NEXT_PUBLIC_GRAPHQL_URL=http://localhost/api/graphql
-NEXT_PUBLIC_API_URL=http://localhost
-```
-
-## Package Notes
-
-- **Apollo Client**: Uses `@apollo/client` v3 — all hooks (`useQuery`, `useMutation`) are imported directly from `@apollo/client` (not v4 subpaths).
-- **MUI**: v5 — use `Grid` from `@mui/material` (not `Unstable_Grid2`).
-- **Tailwind CSS**: v3 — uses standard `@tailwind base/components/utilities` directives and `tailwind.config.js`.
-- **Next.js 13**: Uses `middleware.js` (not `proxy.js`). `eslint` key present in `next.config.js`.
-- **Lint**: ESLint with `eslint-config-airbnb` + `eslint-plugin-prettier`. Run `yarn lint-fix` to auto-fix. Pre-commit hook runs lint via Husky.
-- **No TypeScript in pages/sections/components**: Only `components/cron/` uses TypeScript (`.ts`/`.tsx`). All other source files use `.js`.
+Copy `src/frontend/.env.local` from `env-sample`: `NEXT_PUBLIC_GRAPHQL_URL`, `NEXT_PUBLIC_LOGIN_URL`, `NEXT_PUBLIC_REFRESH_URL`, `NEXT_PUBLIC_SAVE_WORKSPACE_URL`, `NEXT_PUBLIC_DOWNLOAD_URL`.

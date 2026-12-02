@@ -32,7 +32,7 @@ docker compose exec -T php php bin/console cache:clear
 ## Domain rules worth knowing
 
 - Permissions: a user's groups in the *selected* workspace decide access. `OWNER` can do everything, `ADMIN` / `EDIT_ALL` / `READ_ALL` are workspace-wide, and `EDIT` / `READ` are limited to the group's databases. A server-token "user" has `apiWorkspaceCode` set and is limited to that workspace.
-- Agent payload: `DatabaseRuleSerializer` keys rules by table and columns by name, drops columns for `truncate`, lets a column-level `method` override the table's, and turns conditions into a raw SQL `where` string through `OperatorEnum::getSqlCondition()`. Values are interpolated **unescaped**, and the agent executes that SQL.
+- Agent payload: `DatabaseRuleSerializer` keys rules by table and columns by name, drops columns for `truncate`, lets a column-level `method` override the table's, and turns conditions into a SQL `where` string through `OperatorEnum::getSqlCondition()`. The agent executes that string, so treat changes there as security-sensitive.
 - Adding a faker or column type: follow the `db-rules` skill (`.claude/skills/db-rules/SKILL.md`). `FakersEnumTest` fails if a new case is missing a label or field types.
 
 ## Testing

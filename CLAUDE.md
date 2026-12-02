@@ -1,69 +1,53 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+VeilDB service: the web app + API for configuring database masking. Users describe **rules** (which tables/columns to fake, update or truncate); a separate **agent** (not in this repo) authenticates as a *server*, pulls rules and schedules, and runs the masking/dumps against the customer's database.
 
-## Project Overview
+| Part | Stack | Guide |
+|------|-------|-------|
+| `src/backend` | PHP 8.2, Symfony 6.4, API Platform 3.1 (REST + GraphQL), Doctrine, MySQL 8 | `src/backend/CLAUDE.md` |
+| `src/frontend` | Next.js 15.5 (pages router), React 18, Apollo Client 3, MUI 5, Formik/Yup, plain JS | `src/frontend/CLAUDE.md` |
+| `docker/`, `docker-compose*.yml` | php-fpm, nginx, node, mysql (+ phpmyadmin in dev) | — |
 
-DBVisor is a full-stack database monitoring/management tool. The monorepo contains:
-- **Backend**: Symfony 6.2 (PHP 8.2+) with REST + GraphQL via API Platform — see `src/backend/CLAUDE.md`
-- **Frontend**: Next.js 13.5 (React 18) with Apollo Client v3 and MUI v5 — see `src/frontend/CLAUDE.md`
-- **Infrastructure**: Docker Compose (PHP-FPM, Nginx, Node.js, MySQL 8.0)
+## Running
 
-## Infrastructure Commands
-
-All services run in Docker. Use these commands from the repo root:
+Everything runs in Docker from the repo root. There is no PHP on the host.
 
 ```bash
-# Start development environment (includes phpmyadmin, hot reload)
-./dev.sh
-
-# Or manually:
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
-
-# View logs
-docker compose logs -f [php|nginx|frontend|database]
-
-# Stop all services
-docker compose down
+./dev.sh                         # dev stack (frontend hot reload + phpmyadmin)
+docker compose ps
+docker compose logs -f php       # php | nginx | frontend | database
 ```
 
-## Architecture
+Ports come from the root `.env` (copy `env-sample`): nginx/API on `NGINX_PORT` (8080), frontend on `FRONTEND_PORT` (3000), phpmyadmin on `PHPMYADMIN_PORT` (8081). First-time setup (env files, JWT keys, migrations) is done by `./install.sh`.
 
-### Request Flow
+## Verifying a change
 
+Run the relevant suite before you call a change done:
+
+```bash
+docker compose exec -T php composer test:unit        # backend unit tests, no DB
+docker compose exec -T php composer test:db          # once: create/migrate/seed app_test
+docker compose exec -T php composer test:api         # backend HTTP tests
+docker compose exec -T frontend yarn test            # frontend unit tests
+docker compose exec -T frontend yarn lint
 ```
-Browser → Nginx (:80) → PHP-FPM → Symfony → GraphQL/REST → Service → Doctrine ORM → MySQL
-Browser → Next.js (:3000) → Apollo Client → same Nginx/GraphQL endpoint
-```
 
-### Key Domain Concepts
+CI (`.github/workflows/tests.yml`) runs the same commands on every PR.
 
-- **Workspace**: Top-level organization container; all entities belong to a workspace
-- **Database**: A monitored MySQL database with connection config
-- **DatabaseRule**: Compliance/quality rules applied to databases (templates in `src/backend/rule_templates/`)
-- **Server**: Database server host configuration
-- **Group**: User group for workspace permissions
-- **Webhook**: Event notification integrations
+## Testing policy
 
-### Authentication
+- Write a test only when you can name the regression it would catch: branching logic, transformations (UI state → backend payload → agent payload), parsing, permissions, error paths.
+- Don't write coverage-chasing tests, framework re-assertions, line-by-line restatements, whole-screen snapshots, or tests where mocks replace the logic under test.
+- Test through the public surface (a service's public method, an HTTP endpoint, an exported helper).
+- If you deliberately leave something untested, say why in the PR.
 
-JWT-based auth:
-1. POST `/api/login_check` → returns access + refresh tokens
-2. Frontend stores tokens in cookies (`react-cookie`)
-3. All `/api/*` and `/api/graphql` requests require `Authorization: Bearer <token>` header
-4. Refresh via POST `/api/token/refresh`
-5. JWT keypair is auto-generated on container startup from `JWT_PASSPHRASE` env var
+## Cross-cutting contracts
 
-### Environment Setup
+- **Rule JSON → agent payload.** The frontend saves rules as a list of `{table, method, columns[], conditions[]}`. `DatabaseRuleSerializer` turns that into the map the agent executes. When you change faker types, options, methods or condition operators, also update the agent, and note the required agent change in the PR. Use the `db-rules` skill (`.claude/skills/db-rules`) for faker/field-type work.
+- **Two auth paths.** Users send a Lexik JWT (`Authorization: Bearer …`). Agents get a server token from `POST /api/token_check` and also send `Authorization-Type: Token`. Both are handled in `src/backend/src/Security/Http/TokenAuthenticator.php`.
+- **Workspace isolation.** Every tenant entity belongs to a `Workspace`. A user must never see another workspace's data; `tests/RestApi/*` checks this.
 
-Three `.env` files are required:
-- Root `.env` — Docker port mapping (copy from `env-sample`):
-  ```
-  FRONTEND_PORT=3000
-  NGINX_PORT=80
-  PHPMYADMIN_PORT=8080
-  ```
-- `src/backend/.env` — database URL, JWT config, mailer, CORS (copy from `src/backend/.env-sample`)
-- `src/frontend/.env.local` — GraphQL endpoint URLs (copy from `src/frontend/env-sample`)
+## Git
 
-The `install.sh` script automates full first-time setup including JWT key generation and running migrations.
+- Branch from `main`: `feature|bugfix|hotfix|release|docs/<issue>-<slug>`. Open PRs against `main`.
+- The frontend has a husky pre-commit hook that runs `yarn lint`.
