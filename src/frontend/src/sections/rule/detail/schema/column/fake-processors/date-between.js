@@ -2,11 +2,10 @@ import React, { useState } from 'react';
 import PropTypes from 'prop-types';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { TextField } from '@mui/material';
+import { fromDateOption, toDateOption } from './date-options';
 
 export function ColumnFakeDateBetween(props) {
   const { row, onUpdate } = props;
-
-  const parseDate = (value) => (value ? new Date(value) : null);
 
   const [options, setOptions] = useState(
     row.options ?? {
@@ -16,7 +15,9 @@ export function ColumnFakeDateBetween(props) {
   );
 
   const updateOptions = (field, date) => {
-    const value = date ? date.toISOString().split('T')[0] : '';
+    const value = toDateOption(date);
+    if (value === null) return;
+
     const updated = { ...options, [field]: value };
     setOptions(updated);
     onUpdate('options', updated, row);
@@ -26,7 +27,7 @@ export function ColumnFakeDateBetween(props) {
     <div className="flex items-start gap-4 mt-3">
       <DatePicker
         label="From"
-        value={parseDate(options.date1)}
+        value={fromDateOption(options.date1)}
         onChange={(date) => updateOptions('date1', date)}
         renderInput={(params) => (
           <TextField
@@ -38,7 +39,7 @@ export function ColumnFakeDateBetween(props) {
 
       <DatePicker
         label="To"
-        value={parseDate(options.date2)}
+        value={fromDateOption(options.date2)}
         onChange={(date) => updateOptions('date2', date)}
         renderInput={(params) => (
           <TextField

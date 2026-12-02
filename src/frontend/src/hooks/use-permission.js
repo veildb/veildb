@@ -69,33 +69,31 @@ const entityPermissionsMatrix = {
   }
 };
 
+// Users in several groups get the strongest permission among them.
+export const getEffectivePermission = (groups) => groups.reduce((strongest, group) => {
+  if (strongest === null) return group.permission;
+
+  return permissionPriority.indexOf(group.permission) < permissionPriority.indexOf(strongest)
+    ? group.permission
+    : strongest;
+}, null);
+
+/**
+ * @param entityAction string. Expecting string like 'database.edit' where first part is entity, second one - action
+ */
+export const hasPermission = (userPermission, entityAction) => {
+  const [entity, action] = entityAction.split('.');
+  return entityPermissionsMatrix[entity][action].includes(userPermission);
+};
+
 export const usePermission = () => {
   const auth = useAuth();
 
   if (!auth.user) return;
 
-  let userPermission = null;
-  // eslint-disable-next-line array-callback-return
-  auth.user.groups.collection.map((group) => {
-    if (userPermission) {
-      const currentPriority = permissionPriority.find((perm) => perm === userPermission);
-      const newPermissionPriority = permissionPriority.find((perm) => perm === group.permission);
+  const userPermission = getEffectivePermission(auth.user.groups.collection);
 
-      if (newPermissionPriority < currentPriority) {
-        userPermission = group.permission;
-      }
-    } else {
-      userPermission = group.permission;
-    }
-  });
-
-  /**
-   * @param entityAction string. Expecting string like 'database.edit' where first part is entity, second one - action
-   */
-  const canSee = (entityAction) => {
-    const [entity, action] = entityAction.split('.');
-    return entityPermissionsMatrix[entity][action].includes(userPermission);
-  };
+  const canSee = (entityAction) => hasPermission(userPermission, entityAction);
 
   const isAdmin = () => userPermission === userGroupPermissions.owner
       || userPermission === userGroupPermissions.admin;

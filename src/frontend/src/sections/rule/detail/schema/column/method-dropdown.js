@@ -5,9 +5,9 @@ import {
   FormControl,
   Select,
   InputLabel,
-  Tooltip,
 } from '@mui/material';
 import { useConfig } from 'src/contexts/config-context';
+import { getFakersForColumnType } from './column-type';
 
 export function MethodDropdown(props) {
   const {
@@ -20,15 +20,8 @@ export function MethodDropdown(props) {
 
   const { ruleFakers: fakers } = useConfig();
 
-  const columnType = (() => {
-    const type = tableSchema?.[row.name]?.type;
-    if (!type) return null;
-    return type.endsWith('[]') ? `_${type.slice(0, -2)}` : type;
-  })();
-
-  const fakeAvailable = !columnType || (fakers ?? []).some(
-    (f) => f.field_types.includes(columnType)
-  );
+  const columnType = tableSchema?.[row.name]?.type;
+  const fakeAvailable = !columnType || getFakersForColumnType(fakers, columnType).length > 0;
 
   const methods = [
     { label: 'Update', value: 'update' },
@@ -60,13 +53,12 @@ export function MethodDropdown(props) {
           Select method
         </MenuItem>
         {methods.map((method) => (
-            <MenuItem
-              value={method.value}
-              disabled={method.disabled}
-
-            >
-              {method.label}
-            </MenuItem>
+          <MenuItem
+            value={method.value}
+            disabled={method.disabled}
+          >
+            {method.label}
+          </MenuItem>
         ))}
       </Select>
     </FormControl>

@@ -9,6 +9,7 @@ import {
 } from 'src/contexts/rule/rule-additions-context';
 import Toolbar from 'src/sections/rule/detail/additional/toolbar';
 import { MagentoAttributeRule } from './attribute/rule';
+import { findAddition, removeAddition, upsertAddition } from './additions';
 
 export function MagentoAttributeSetting(props) {
   const { data } = props;
@@ -21,66 +22,21 @@ export function MagentoAttributeSetting(props) {
     { value: 'entity_type_code', label: 'Entity' },
   ]);
 
-  const getUpdatedAdditions = (data) => {
-    const attribute = ruleAdditions.find(
-      (addition) => addition.attribute_code === data.attribute.attribute_code,
-    );
-    if (!attribute) {
-      return [
-        ...ruleAdditions,
-        {
-          attribute_code: data.attribute.attribute_code,
-          entity_type_code: data.attribute.entity_type_code,
-          method: data.method,
-          value: data.value,
-        },
-      ];
-    }
-
-    return ruleAdditions.map((addition) => {
-      if (
-        addition.attribute_code === data.attribute.attribute_code
-        && addition.entity_type_code === data.attribute.entity_type_code
-      ) {
-        return {
-          ...addition,
-          method: data.method,
-          value: data.value,
-        };
-      }
-      return addition;
-    });
-  };
-
   const handleChange = (attribute, rule) => {
     dispatch({
       type: 'update',
-      payload: getUpdatedAdditions({
-        attribute,
-        value: rule.value,
-        method: rule.method,
-      }),
+      payload: upsertAddition(ruleAdditions, attribute, rule),
     });
   };
 
   const handleReset = (attribute) => {
     dispatch({
       type: 'update',
-      payload: ruleAdditions.filter(
-        (addition) =>
-          !(
-            addition.attribute_code === attribute.attribute_code
-            && addition.entity_type_code === attribute.entity_type_code
-          ),
-      ),
+      payload: removeAddition(ruleAdditions, attribute),
     });
   };
 
-  const getAddition = (attribute) => ruleAdditions.find(
-    (addition) =>
-      addition.attribute_code === attribute.attribute_code
-        && addition.entity_type_code === attribute.entity_type_code,
-  );
+  const getAddition = (attribute) => findAddition(ruleAdditions, attribute);
   const getSelectedSearchOption = () => searchOptions.find((searchOption) => searchOption.isSelected);
   const searchBy = getSelectedSearchOption()?.value;
 
