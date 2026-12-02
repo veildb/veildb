@@ -42,7 +42,7 @@ The rule editor builds the JSON the backend turns into the agent's masking paylo
 
 ## Lint and style
 
-- ESLint uses airbnb + `next/core-web-vitals` + prettier. `src/components/cron/**` is ignored (vendored, different style), but its tests are still linted.
+- ESLint extends `airbnb` + `next/core-web-vitals` (Prettier is installed but not wired into ESLint). `src/components/cron/**` is ignored (vendored, different style), but its tests are still linted.
 - `next lint` is deprecated in Next 15. Moving to the ESLint CLI will be needed before Next 16.
 - `yarn add` in the container prints "husky - .git can't be found". This is harmless.
 

@@ -67,5 +67,6 @@ class ServerTokenAuthTest extends AbstractAppTestCase
 
         // Rejections currently surface as 500 because the authenticator throws a plain \Exception.
         $this->assertGreaterThanOrEqual(400, $this->apiClient()->getResponse()->getStatusCode());
+        $this->assertJsonContains(['detail' => 'JWT Token is invalid']);
     }
 }

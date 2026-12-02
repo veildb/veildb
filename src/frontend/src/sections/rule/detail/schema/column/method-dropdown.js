@@ -54,6 +54,7 @@ export function MethodDropdown(props) {
         </MenuItem>
         {methods.map((method) => (
           <MenuItem
+            key={method.value}
             value={method.value}
             disabled={method.disabled}
           >
