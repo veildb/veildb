@@ -21,6 +21,7 @@ class NumberBetween implements FakerOptionsInterface
      */
     public function process(?array $options): array
     {
+        $options ??= [];
         foreach ($options as $key => $value) {
             if (!in_array($key, $this->allowedOption) || !is_numeric($value)) {
                 unset($options[$key]);

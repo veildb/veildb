@@ -112,7 +112,7 @@ final class TokenProcessor
         $validator = new Validator();
 
         try {
-            $validator->validate($token, new SignedWith($this->signer, $this->getSigningKey()));
+            $validator->assert($token, new SignedWith($this->signer, $this->getSigningKey()));
         } catch (\Exception $e) {
             throw new Exception('JWT Token is invalid');
         }
